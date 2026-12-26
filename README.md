@@ -107,59 +107,6 @@ npx http-server -p 8080
 
 ---
 
-## ☁️ 部署到 GitHub Pages（详细步骤）
-
-### 1. 创建仓库
-
-1. 登录 [GitHub](https://github.com/) → 右上角 **+** → **New repository**
-2. 仓库名建议填写：`jiebang-caipiaozhan`（可自定义，后面地址里的仓库名跟着改即可）
-3. 可见性选择 **Public**（GitHub Pages 免费版要求公开仓库）
-4. 不要勾选 “Add a README file”，直接点击 **Create repository**
-
-### 2. 上传文件
-
-**方式 A：网页上传（适合不熟悉命令行的朋友）**
-
-1. 找到本项目压缩包 `解压彩票站-GitHub发布包.zip`，先解压
-2. 打开解压出来的 `jiebang-caipiaozhan` 文件夹
-3. **选中文件夹里的所有文件和子文件夹**（不是把整个文件夹拖进去！）
-4. 在 GitHub 仓库页面点击 **Add file** → **Upload files**，把选中的内容拖进去
-5. 等待上传完成（文件约 30MB，取决于网速），下方填写提交说明，点击 **Commit changes**
-6. ⚠️ 确认仓库根目录能直接看到 `index.html` 和 `README.md`——如果它们被放进了某个子文件夹，页面会 404
-
-**方式 B：Git 命令行**
-
-```bash
-cd jiebang-caipiaozhan
-git init
-git add .
-git commit -m "feat: 解压彩票站网页版"
-git branch -M main
-git remote add origin https://github.com/<你的GitHub用户名>/jiebang-caipiaozhan.git
-git push -u origin main
-```
-
-**方式 C：GitHub Desktop**
-
-在 GitHub Desktop 中选择 **Add Local Repository**，指向 `jiebang-caipiaozhan` 文件夹，填写提交说明后点击 **Publish repository** 即可。
-
-### 3. 开启 GitHub Pages
-
-1. 进入仓库 → **Settings**（设置）
-2. 左侧菜单找到 **Pages**
-3. **Build and deployment** → **Source** 选择 **Deploy from a branch**
-4. **Branch** 选择 `main`，目录选择 `/ (root)`，点击 **Save**
-5. 等待约 1～2 分钟（可在 **Actions** 标签页查看部署进度）
-6. 访问：`https://<你的GitHub用户名>.github.io/jiebang-caipiaozhan/`
-
-> 小提示：
-> - 如果页面显示 404，请确认仓库根目录有 `index.html`，并且分支/目录选择正确；
-> - 首次部署或更新后可能有几分钟缓存，可强制刷新（`Ctrl + F5`）；
-> - 在仓库 **Settings → Social preview** 可上传 `docs/cover.jpg` 作为分享卡片封面；
-> - 如果改了仓库名，在线地址中的仓库名也要同步修改；
-> - 手机端可以「添加到主屏幕」当作独立小游戏全屏打开。
-
----
 
 ## 📁 项目结构
 
