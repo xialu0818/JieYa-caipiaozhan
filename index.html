@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>解压彩票站 · 一刮解压，金币到手停不下来</title>
+<meta name="description" content="解压彩票站：21 款虚拟刮刮乐与双色球，按住刮开涂层、进度到 90% 自动开奖，适合碎片时间解压放松。">
+<meta property="og:title" content="解压彩票站 · 一刮解压，金币到手停不下来">
+<meta property="og:description" content="21 款虚拟刮刮乐与双色球，一刮解压，金币到手停不下来。">
+<meta property="og:image" content="docs/cover.jpg">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #101218; overflow: hidden; overscroll-behavior: none; }
+  body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  #boot-msg {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    max-width: 86vw; max-height: 80vh; overflow: auto; z-index: 9;
+    font: 13px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #d9d3c6; background: rgba(16, 18, 24, .86); border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 10px; padding: 10px 16px; white-space: pre-wrap; word-break: break-all; text-align: left;
+  }
+  #boot-msg.err { color: #ffd9d2; background: rgba(60, 16, 12, .94); border-color: rgba(255, 120, 100, .45); }
+</style>
+</head>
+<body>
+<div id="boot-msg">解压彩票站 · 加载中…</div>
+<script>
+(function () {
+  'use strict';
+  var PKG_ROOT = new URL('.', document.baseURI).href;
+  var params = new URLSearchParams(location.search);
+  var SCENE = params.get('scene') || 'detail'; // detail = 完整场景；feed = 轻量信息流场景
+  var msg = document.getElementById('boot-msg');
+
+  function fail(err) {
+    console.error('[preview]', err);
+    if (msg) {
+      msg.className = 'err';
+      msg.textContent = '预览出错：\n' + ((err && (err.stack || err.message)) || String(err));
+      if (!msg.parentNode) document.body.appendChild(msg);
+    }
+  }
+  window.addEventListener('error', function (e) { fail(e.error || e.message); });
+  window.addEventListener('unhandledrejection', function (e) { fail(e.reason); });
+
+  /* ---------- 字体：预加载后通过 dy.loadFont 同步返回字体族名 ---------- */
+  var FONT_FAMILY = {
+    'fonts/NotoSansSC-Subset.ttf': 'dyf-noto',
+    'fonts/regular.ttf': 'dyf-regular',
+    'fonts/bold.ttf': 'dyf-bold',
+    'fonts/heavy.ttf': 'dyf-heavy',
+    'fonts/mono.ttf': 'dyf-mono'
+  };
+  function preloadFonts() {
+    var jobs = Object.keys(FONT_FAMILY).map(function (p) {
+      try {
+        var face = new FontFace(FONT_FAMILY[p], 'url("' + new URL(p, PKG_ROOT).href + '")');
+        return face.load().then(function (f) { document.fonts.add(f); }).catch(function (e) {
+          console.warn('[preview] 字体加载失败', p, e);
+        });
+      } catch (e) {
+        console.warn('[preview] FontFace 不可用', p, e);
+        return Promise.resolve();
+      }
+    });
+    return Promise.all(jobs);
+  }
+
+  /* ---------- 本地存档（对应线上 dy.saveArchive / dy.loadArchive） ---------- */
+  var STORE_KEY = 'jyyzc-preview-archive';
+  if (params.get('reset')) {
+    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  }
+
+  /* ---------- 音频上下文（对应线上 dy.createInnerAudioContext） ---------- */
+  function createAudio() {
+    var el = new Audio();
+    el.preload = 'auto';
+    var errCb = null;
+    el.addEventListener('error', function () { if (errCb) errCb({ errMsg: 'audio error', errCode: 0 }); });
+    return {
+      get paused() { return el.paused; },
+      get currentTime() { return el.currentTime || 0; },
+      get duration() { return el.duration || 0; },
+      get src() { return el.src; },
+      set src(v) { el.src = v; },
+      get loop() { return el.loop; },
+      set loop(v) { el.loop = !!v; },
+      get volume() { return el.volume; },
+      set volume(v) { el.volume = Math.max(0, Math.min(1, +v || 0)); },
+      play: function () { var p = el.play(); if (p && p.catch) p.catch(function () {}); },
+      pause: function () { el.pause(); },
+      stop: function () { el.pause(); try { el.currentTime = 0; } catch (e) {} },
+      seek: function (t) { try { el.currentTime = +t || 0; } catch (e) {} },
+      destroy: function () { el.pause(); el.removeAttribute('src'); },
+      onError: function (cb) { errCb = cb; },
+      onEnded: function (cb) { el.addEventListener('ended', cb); },
+      onTimeUpdate: function (cb) { el.addEventListener('timeupdate', cb); },
+      onCanplay: function (cb) { el.addEventListener('canplay', cb); },
+      onPlay: function (cb) { el.addEventListener('play', cb); },
+      onPause: function (cb) { el.addEventListener('pause', cb); }
+    };
+  }
+
+  /* ---------- 抖音小站宿主能力的最小模拟层 ---------- */
+  var lifecycle = [];
+  var dy = {
+    saveArchive: function (text) {
+      try { localStorage.setItem(STORE_KEY, String(text)); return Promise.resolve({ ok: true }); }
+      catch (e) { return Promise.resolve({ ok: false, message: String(e) }); }
+    },
+    loadArchive: function () {
+      try {
+        var t = localStorage.getItem(STORE_KEY);
+        return Promise.resolve(t ? { ok: true, exist: true, archive: t } : { ok: true, exist: false });
+      } catch (e) { return Promise.resolve({ ok: false, message: String(e) }); }
+    },
+    getSafeArea: function () {
+      return { safeArea: { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }, avoidAreas: [] };
+    },
+    onSafeAreaChange: function (cb) {
+      window.addEventListener('resize', function () { try { cb(dy.getSafeArea()); } catch (e) { fail(e); } });
+    },
+    onLifecycleChange: function (cb) { lifecycle.push(cb); },
+    loadFont: function (p) { return FONT_FAMILY[String(p).replace(/^\/+/, '')] || null; },
+    createInnerAudioContext: createAudio,
+    vibrateShort: function () { if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} } },
+    deferFeedReady: function () { return function () {}; },
+    setPreferredFramesPerSecond: function () {},
+    createCanvas: function () { return document.createElement('canvas'); },
+    isHostFilePath: function () { return false; }
+  };
+  window.dy = dy;
+  window.GameGlobal = window;
+
+  /* ---------- 极简 CommonJS 加载器：直接加载部署包里的三份脚本 ---------- */
+  var modules = {};
+  var envModule = {
+    manifest: {},
+    env: {
+      win: window,
+      loadDetail: function (cb) { return Promise.resolve().then(cb); }
+    }
+  };
+  function loadModule(key, relPath) {
+    return fetch(new URL(relPath, PKG_ROOT).href).then(function (r) {
+      if (!r.ok) throw new Error('加载失败 ' + relPath + ' (' + r.status + ')');
+      return r.text();
+    }).then(function (code) {
+      var module = { exports: {} };
+      var req = function (id) {
+        if (id.indexOf('dy-web-env') !== -1) return envModule;
+        if (id.indexOf('chunk-TVZRCTI2') !== -1) return modules.chunk.exports;
+        if (id.indexOf('detail-LYNJQPY6') !== -1) return modules.detail.exports;
+        if (id.indexOf('index.js') !== -1) return modules.index.exports;
+        throw new Error('未映射的 require：' + id);
+      };
+      var fn = new Function('module', 'exports', 'require', '__filename', '__dirname', code);
+      fn(module, module.exports, req, relPath, relPath.replace(/[^/]+$/, ''));
+      modules[key] = module;
+      return module.exports;
+    });
+  }
+
+  function boot() {
+    return preloadFonts().then(function () {
+      return loadModule('chunk', 'dy-web-chunks/chunk-TVZRCTI2.js');
+    }).then(function () {
+      return loadModule('detail', 'detail/dy-web-chunks/detail-LYNJQPY6.js');
+    }).then(function () {
+      return loadModule('index', 'dy-web-chunks/index.js');
+    }).then(function () {
+      setTimeout(function () {
+        lifecycle.forEach(function (cb) {
+          try { cb({ visible: true, type: 'show', scene: SCENE }); } catch (e) { fail(e); }
+        });
+        setTimeout(function () {
+          if (msg && msg.parentNode && msg.className !== 'err') msg.parentNode.removeChild(msg);
+        }, 600);
+      }, 60);
+    });
+  }
+  boot().catch(function (e) { fail(e); });
+})();
+</script>
+</body>
+</html>
